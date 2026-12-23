@@ -14,6 +14,7 @@ let config = {
     { path: '/api/v1/users', target: 'http://localhost:5001' },
     { path: '/api/v1/user-invitations', target: 'http://localhost:5001' },
     { path: '/api/v1/projects', target: 'http://localhost:5004' },
+    { path: '/api/v1/buckets', target: 'http://localhost:5004' },
     { path: '/api/v1/reports', target: 'http://localhost:5004' },
     { path: '/api/v1/probes', target: 'http://localhost:5004' },
     { path: '/api/v1/logs', target: 'http://localhost:5004' },

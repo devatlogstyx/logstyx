@@ -14,6 +14,8 @@ const { decryptSecret } = require("common/function");
 
 
 const MONGO_DB_SERVER = decryptSecret(process?.env?.ENC_MONGODB_HOST)
+    || process.env.MONGODB_HOST
+    || 'mongodb://mongodb:27017'
 
 // Start Agenda (agenda v6 and its MongoDB backend are ESM-only, so load them with import())
 const agendaReady = (async () => {
