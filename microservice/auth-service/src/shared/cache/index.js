@@ -6,9 +6,7 @@ const {
     USER_LOGIN_CACHE_KEY,
 } = require("common/constant")
 
-const { submitCreateCache } = require("../provider/mq-producer")
-
-const { readCache } = require("./../provider/cache.service")
+const { createCache, readCache } = require("../provider/redis")
 const { useCache } = require("common/hooks")
 
 const { logger: Log } = require("../logger")
@@ -16,7 +14,7 @@ const { Users, UserLogins } = require("../../internal/model")
 
 const { updateCache, getCache } = useCache({
     ReadCache: readCache,
-    SubmitCache: submitCreateCache,
+    CreateCache: createCache,
     Log
 })
 

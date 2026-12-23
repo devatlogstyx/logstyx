@@ -31,7 +31,8 @@ const {
 } = require("common/constant")
 
 const { striptags } = require("striptags")
-const { submitRemoveCache, submitCreateProject, fanoutOnUserRemoved } = require("../../shared/provider/mq-producer")
+const { submitCreateProject, fanoutOnUserRemoved } = require("../../shared/provider/mq-producer")
+const { removeCache } = require("../../shared/provider/redis")
 
 const { mongoose, isValidObjectId } = require("../../shared/mongoose")
 const { mapUser } = require("../utils/mapper")
@@ -224,14 +225,14 @@ const removeUser = async (id) => {
 
     // clear login caches
     for (const login of logins) {
-        submitRemoveCache({
+        await removeCache({
             key: USER_LOGIN_CACHE_KEY,
             id: login.id,
         });
     }
 
     // clear user cache
-    submitRemoveCache({
+    await removeCache({
         key: USER_CACHE_KEY,
         id,
     });

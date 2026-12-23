@@ -2,9 +2,7 @@
 
 const { PROJECT_CACHE_KEY, PROBE_CACHE_KEY, WIDGET_DATA_CACHE_KEY, WIDGET_CACHE_KEY, REPORT_CACHE_KEY, ALLOWED_ORIGIN_CACHE_KEY, BUCKET_CACHE_KEY } = require("common/constant")
 
-const { submitCreateCache } = require("../provider/mq-producer")
-
-const { readCache } = require("../provider/cache.service")
+const { createCache, readCache } = require("../provider/redis")
 const { useCache } = require("common/hooks")
 
 const { logger: Log } = require("../logger")
@@ -12,7 +10,7 @@ const { Buckets, Projects, Probes, Reports, Widgets } = require("../../internal/
 
 const { updateCache, getCache } = useCache({
     ReadCache: readCache,
-    SubmitCache: submitCreateCache,
+    CreateCache: createCache,
     Log
 })
 
@@ -41,7 +39,7 @@ const getReportFromCache = async (id) => getCache(REPORT_CACHE_KEY, id, Reports)
  * @returns 
  */
 const updateWidgetDataCache = async (id, data) => {
-    submitCreateCache({
+    await createCache({
         id,
         key: WIDGET_DATA_CACHE_KEY,
         data,
@@ -64,18 +62,18 @@ const updateAllowedOriginCache = async () => {
     const list = await Projects.distinct("settings.allowedOrigin", {});
     const origin = (list || []).filter(item => typeof item === 'string' && item.length > 0);
 
-    submitCreateCache({
+    await createCache({
         id: "cache",
         key: ALLOWED_ORIGIN_CACHE_KEY,
         data: origin,
-        ttl: null
+        ttl: 5 * 60 // refreshed on every project change; the expiry covers a refresh that was lost
     })
 
     return origin
 }
 
 const getAllowedOriginFromCache = async () => {
-    let res = await readCache({ key: WIDGET_DATA_CACHE_KEY, id: "cache" });
+    let res = await readCache({ key: ALLOWED_ORIGIN_CACHE_KEY, id: "cache" });
     if (res) {
         return res;
     }

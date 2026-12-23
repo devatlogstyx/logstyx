@@ -139,7 +139,7 @@ Auth / Utility Services
 * **Gateway Service**: Single entry point for clients
 * **Core Service**: Log processing, indexing, and persistence
 * **Auth Service**: Authentication and authorization
-* **Cache Service**: Shared Redis-based caching
+* **Redis**: Shared cache, used directly by the auth, core and utility services
 * **Frontend**: Web UI for querying and viewing logs
 
 ---
@@ -259,7 +259,7 @@ The installer needs only Docker, openssl and curl. It will:
 * Read an existing `.env.encrypted` and **keep it**: only settings that are missing are asked for
   (a file from an older installer is picked up as is, including bundled or external services)
 * On a first run, ask for the project title, CORS origins, port, and for MongoDB, RabbitMQ and Redis
-  whether to run them here as containers or use existing servers (Redis can also be left out: in-memory cache)
+  whether to run them here as containers or use existing servers
 * Generate the encryption and JWT secrets once (they are never replaced)
 * Deploy every service, blue/green: a new version must pass its health check before it takes traffic
 
@@ -273,7 +273,7 @@ Run it again any time to update; unchanged services are left alone.
 
 ```bash
 ./install.sh                 # check the settings, then deploy everything
-./install.sh auth core       # deploy only these (gateway auth cache utility core)
+./install.sh auth core       # deploy only these (gateway auth utility core)
 ./install.sh configure       # ask every question again (enter keeps the current value)
 ./install.sh status          # what is running and which colour is live
 ./install.sh --force core    # recreate even when nothing changed
@@ -313,7 +313,6 @@ This repository uses a **pnpm-managed monorepo** layout:
 ```
 microservice
 ├── auth-service
-├── cache-service
 ├── core-service
 ├── gateway-service
 ├── frontend
@@ -410,9 +409,9 @@ docker logs -f logstyx_core_service_blue
 
 ### Services (Installer)
 
-* `MONGO_MODE`, `RABBITMQ_MODE`, `REDIS_MODE` - `container` (run here) or `url` (existing server); Redis also `memory`
+* `MONGO_MODE`, `RABBITMQ_MODE`, `REDIS_MODE` - `container` (run here) or `url` (existing server)
 * `AMQP_HOST` - RabbitMQ connection URL
-* `REDIS_URL` - Redis connection URL (empty = in-memory cache)
+* `REDIS_URL` - Redis connection URL (required)
 * `MONGODB_HOST` - MongoDB server URL, without a database name (must be a replica set)
 
 ### Deployment (Installer)

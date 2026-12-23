@@ -1,4 +1,4 @@
-// The models and cache talk to MongoDB and the cache service; the tests only need what the service writes.
+// The models and cache talk to MongoDB and Redis; the tests only need what the service writes.
 jest.mock("../internal/model", () => ({
     Users: { findById: jest.fn(), findByIdAndUpdate: jest.fn() },
     UserLogins: { findOne: jest.fn(), findByIdAndUpdate: jest.fn() },

@@ -5,8 +5,6 @@
 var amqp = require('amqplib');
 const { useMQProducer } = require("common/hooks")
 const {
-    CACHE_CREATE_MQ_QUEUE,
-    CACHE_REMOVE_MQ_QUEUE,
     WRITE_LOG_MQ_QUEUE,
     CREATE_LOG_MQ_QUEUE,
     EXECUTE_PROBE_WORKER_MQ_QUEUE,
@@ -27,8 +25,6 @@ const produce = useMQProducer({
 })
 
 module.exports = {
-    submitRemoveCache: produce(CACHE_REMOVE_MQ_QUEUE),
-    submitCreateCache: produce(CACHE_CREATE_MQ_QUEUE),
     submitWriteLog: produce(WRITE_LOG_MQ_QUEUE),
     submitCreateLog: produce(CREATE_LOG_MQ_QUEUE),
     submitExecuteProbeWorker: produce(EXECUTE_PROBE_WORKER_MQ_QUEUE),

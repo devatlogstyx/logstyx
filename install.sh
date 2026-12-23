@@ -3,7 +3,7 @@
 # Install, update and run Logstyx on a single Docker host.
 #
 #   ./install.sh                   check the env file (asks only for what is missing), then deploy everything
-#   ./install.sh auth core         deploy only these (gateway auth cache utility core)
+#   ./install.sh auth core         deploy only these (gateway auth utility core)
 #   ./install.sh configure         ask every question again (enter keeps the current value), do not deploy
 #   ./install.sh status            show what is running and which colour is live
 #   ./install.sh --force core      recreate even when the image and config did not change
@@ -18,7 +18,7 @@
 #                                  An existing file is read and kept: only missing settings are asked for.
 #   gateway/include.d/             the gateway's live upstreams (blue/green)
 #
-# API services (auth, cache, utility, core) are deployed blue/green: the new colour starts next to the old one,
+# API services (auth, utility, core) are deployed blue/green: the new colour starts next to the old one,
 # must pass /health, the gateway switches to it, then the old one is removed. The gateway serves the dashboard
 # at / and the API at /api/v1. It is recreated in place, so the site is down for a few seconds while it restarts.
 
@@ -33,10 +33,10 @@ ENV_FILE="${LOGSTYX_ENV_FILE:-$SCRIPT_DIR/.env.encrypted}"
 INCLUDE_DIR="$SCRIPT_DIR/gateway/include.d"
 NETWORK="logstyx"
 
-# service -> port; order matters: everything reads from cache, core is last as it serves the SDK
-API_SERVICES=(cache auth utility core)
-declare -A PORTS=([auth]=5001 [cache]=5002 [utility]=5003 [core]=5004)
-ALL_TARGETS=(cache auth utility core gateway)
+# service -> port; order matters: core is last as it serves the SDK
+API_SERVICES=(auth utility core)
+declare -A PORTS=([auth]=5001 [utility]=5003 [core]=5004)
+ALL_TARGETS=(auth utility core gateway)
 
 # keys only this script uses; they are not passed to the containers
 DEPLOY_ONLY_KEYS="REGISTRY|IMAGE_TAG|MONGO_MODE|RABBITMQ_MODE|REDIS_MODE|RABBITMQ_PASSWORD|BIND_ADDRESS|GATEWAY_PORT"
@@ -372,24 +372,22 @@ configure() {
         ok "RabbitMQ: external URL"
     fi
 
-    choose REDIS_MODE ENC_REDIS_URL "Redis (cache)" container \
+    # older versions could run without Redis; every service needs it now
+    if [[ $(get_kv REDIS_MODE) == memory ]]; then
+        warn "Redis is required now; the in-memory cache is no longer available"
+        del_kv REDIS_MODE
+        del_kv ENC_REDIS_URL
+    fi
+    choose REDIS_MODE ENC_REDIS_URL "Redis (cache, required)" container \
         "container:Run it here as a container" \
-        "url:Use an existing server (e.g. ElastiCache)" \
-        "memory:None, cache in memory (fine for a single host)"
-    case $(get_kv REDIS_MODE) in
-    container)
+        "url:Use an existing server (e.g. ElastiCache)"
+    if [[ $(get_kv REDIS_MODE) == container ]]; then
         [[ -n $(get_kv ENC_REDIS_URL) ]] || set_kv ENC_REDIS_URL "$(encrypt "redis://logstyx_redis:6379")"
         ok "Redis: container logstyx_redis"
-        ;;
-    url)
+    else
         ask ENC_REDIS_URL "Redis URL, e.g. rediss://user:pass@host:6379" "" "required secret encrypt"
         ok "Redis: external URL"
-        ;;
-    memory)
-        set_kv ENC_REDIS_URL ""
-        ok "Redis: none, in-memory cache"
-        ;;
-    esac
+    fi
 
     section "Security"
     ensure_generated_secret ENC_CRYPTO_SECRET
@@ -563,17 +561,12 @@ deploy_infra() {
         echo -e "  RabbitMQ ${DIM}external URL${NC}"
         not_used logstyx_rabbitmq
     fi
-    case $(get_kv REDIS_MODE) in
-    container) ensure_container logstyx_redis -v logstyx-redis-data:/data redis:7-alpine redis-server --appendonly yes ;;
-    url)
+    if [[ $(get_kv REDIS_MODE) == container ]]; then
+        ensure_container logstyx_redis -v logstyx-redis-data:/data redis:7-alpine redis-server --appendonly yes
+    else
         echo -e "  Redis ${DIM}external URL${NC}"
         not_used logstyx_redis
-        ;;
-    *)
-        echo -e "  Redis ${DIM}none, in-memory cache${NC}"
-        not_used logstyx_redis
-        ;;
-    esac
+    fi
 
     if [[ $(get_kv MONGO_MODE) == container ]]; then
         printf '  waiting for the MongoDB replica set'
@@ -584,6 +577,10 @@ deploy_infra() {
     if [[ $(get_kv RABBITMQ_MODE) == container ]]; then
         printf '  waiting for RabbitMQ'
         wait_for logstyx_rabbitmq 120 docker exec logstyx_rabbitmq rabbitmq-diagnostics -q check_running || die "RabbitMQ did not become ready"
+    fi
+    if [[ $(get_kv REDIS_MODE) == container ]]; then
+        printf '  waiting for Redis'
+        wait_for logstyx_redis 60 docker exec logstyx_redis sh -c 'redis-cli ping | grep -q PONG' || die "Redis did not become ready"
     fi
     ok "infrastructure ready"
 }
@@ -599,8 +596,7 @@ not_used() {
 # gateway upstreams (blue/green)
 # ---------------------------------------------------------------------------
 
-# the gateway image includes auth_service.conf, core_service.conf and utility_service.conf; cache_service.conf
-# is not routed by nginx, it only records cache's live colour
+# the gateway image includes auth_service.conf, core_service.conf and utility_service.conf
 upstream_file() { echo "$INCLUDE_DIR/$1_service.conf"; }
 
 write_upstream() { # write_upstream SERVICE COLOUR
@@ -640,7 +636,6 @@ deploy_api() {
 
     local env_args=(
         -e "PORT=$port"
-        -e "CACHE_WSHOST=ws://logstyx-cache:5002/rpc"
         -e "AUTH_WSHOST=ws://logstyx-auth:5001/rpc"
         -e "UTILITY_WSHOST=ws://logstyx-utility:5003/rpc"
         -e "CORE_WSHOST=ws://logstyx-core:5004/rpc"
@@ -709,6 +704,21 @@ remove_legacy_apps() {
             echo "  removed $name (from the old docker compose setup)"
         fi
     done
+}
+
+# cache-service of older versions: the services talk to Redis directly now
+RETIRED_CONTAINERS=(logstyx_cache_service_blue logstyx_cache_service_green)
+
+# only after auth, utility and core were all replaced: their old versions still read from it
+remove_retired() {
+    local name
+    for name in "${RETIRED_CONTAINERS[@]}"; do
+        if exists "$name"; then
+            docker rm -f "$name" >/dev/null
+            echo "  removed $name (no longer needed, the services use Redis directly)"
+        fi
+    done
+    rm -f "$INCLUDE_DIR/cache_service.conf"
 }
 
 deploy_gateway() {
@@ -783,7 +793,7 @@ down() {
     for svc in "${API_SERVICES[@]}"; do
         for colour in blue green; do names+=("logstyx_${svc}_service_$colour"); done
     done
-    names+=(logstyx_rabbitmq logstyx_redis logstyx_mongodb)
+    names+=("${RETIRED_CONTAINERS[@]}" logstyx_rabbitmq logstyx_redis logstyx_mongodb)
 
     local present=()
     for name in "${names[@]}"; do
@@ -847,7 +857,8 @@ for arg in "$@"; do
         [[ -f ${BASH_SOURCE[0]-} ]] && sed -n '3,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
-    gateway | auth | cache | utility | core) TARGETS+=("$arg") ;;
+    cache | cache-service) die "cache-service was removed; the services use Redis directly" ;;
+    gateway | auth | utility | core) TARGETS+=("$arg") ;;
     *-service) TARGETS+=("${arg%-service}") ;;
     dashboard | frontend) TARGETS+=(gateway) ;; # the dashboard ships inside the gateway image
     *) die "unknown argument '$arg' (try --help)" ;;
@@ -920,6 +931,9 @@ for t in "${QUEUE[@]}"; do
     esac
     RESULTS[${#RESULTS[@]} - 1]="${RESULTS[${#RESULTS[@]} - 1]}  ($((SECONDS - start))s)"
 done
+
+# a full deploy replaced every service that could still use the old cache-service
+[[ ${#QUEUE[@]} == "${#ALL_TARGETS[@]}" ]] && remove_retired
 
 docker image prune -f >/dev/null 2>&1 || true
 

@@ -43,7 +43,7 @@ authenticator.options = { window: 1, step: TOTP_STEP_SECONDS }
 const isMfaRequired = () => process?.env?.MFA_REQUIRED === "true"
 
 /**
- * Read from the database, not the cache: the cache is updated through the queue and may lag behind a change.
+ * Read from the database, not the cache: a cached user can be out of date for a few minutes when Redis was unreachable.
  * @param {string} userId
  */
 const findUser = async (userId) => {

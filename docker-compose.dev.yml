@@ -3,7 +3,6 @@ x-microservice-base: &microservice-base
   env_file: .env.encrypted
   environment: &microservice-base-env
     AUTH_WSHOST: ws://logstyx_auth_service:5001/rpc
-    CACHE_WSHOST: ws://logstyx_cache_service:5002/rpc
     UTILITY_WSHOST: ws://logstyx_utility_service:5003/rpc
     CORE_WSHOST: ws://logstyx_core_service:5004/rpc
     REDIS_URL: redis://logstyx_redis:6379
@@ -48,20 +47,7 @@ services:
     depends_on:
       logstyx_rabbitmq:
         condition: service_healthy
-      logstyx_mongodb:
-        condition: service_healthy
-
-  logstyx_cache_service:
-    build:
-      context: .
-      dockerfile: microservice/cache-service/Dockerfile
-    container_name: logstyx_cache_service
-    <<: *microservice-base
-    environment:
-      <<: *microservice-base-env
-      PORT: 5002
-    depends_on:
-      logstyx_rabbitmq:
+      logstyx_redis:
         condition: service_healthy
       logstyx_mongodb:
         condition: service_healthy
@@ -78,6 +64,8 @@ services:
     depends_on:
       logstyx_rabbitmq:
         condition: service_healthy
+      logstyx_redis:
+        condition: service_healthy
       logstyx_mongodb:
         condition: service_healthy
 
@@ -92,6 +80,8 @@ services:
       PORT: 5004
     depends_on:
       logstyx_rabbitmq:
+        condition: service_healthy
+      logstyx_redis:
         condition: service_healthy
       logstyx_mongodb:
         condition: service_healthy

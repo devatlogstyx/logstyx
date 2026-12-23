@@ -8,6 +8,7 @@ module.exports = {
     ...require("./mongoose.plugins"),
     ...require("./mq.consumer"),
     ...require("./mq.producer"),
+    ...require("./redis"),
     ...require("./rpc-websocket"),
     ...require("./repository"),
 }

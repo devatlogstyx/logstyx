@@ -1,7 +1,0 @@
-// @ts-check 
-
-module.exports = {
-    CACHE_CREATE_MQ_QUEUE: "CACHE_CREATE",
-    CACHE_REMOVE_MQ_QUEUE: "CACHE_REMOVE",
-    CREATE_PROJECT_MQ_QUEUE: "CREATE_PROJECT",
-}

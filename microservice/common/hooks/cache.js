@@ -1,12 +1,12 @@
 //@ts-check
 
-const updateCache = async (key, id, model, submitCacheFunc, logger, ttl) => {
+const updateCache = async (key, id, model, createCacheFunc, logger, ttl) => {
     let data = await model.findById(id)
     if (!data) {
         return null
     }
 
-    submitCacheFunc({
+    await createCacheFunc({
         key,
         id,
         data,
@@ -17,27 +17,27 @@ const updateCache = async (key, id, model, submitCacheFunc, logger, ttl) => {
 
 }
 
-const getCache = async (key, id, model, readCacheFunc, submitCacheFunc, logger, ttl) => {
+const getCache = async (key, id, model, readCacheFunc, createCacheFunc, logger, ttl) => {
     let res = await readCacheFunc({ key, id });
     if (res) {
         return res;
     }
 
-    return updateCache(key, id, model, submitCacheFunc, logger, ttl);
+    return updateCache(key, id, model, createCacheFunc, logger, ttl);
 
 }
 
 const useCache = ({
     ReadCache,
-    SubmitCache,
+    CreateCache,
     Log
 }) => {
     return {
         updateCache: (key, id, model) => {
-            return updateCache(key, id, model, SubmitCache, Log)
+            return updateCache(key, id, model, CreateCache, Log)
         },
         getCache: (key, id, model, ttl = 5 * 60) => {
-            return getCache(key, id, model, ReadCache, SubmitCache, Log, ttl)
+            return getCache(key, id, model, ReadCache, CreateCache, Log, ttl)
         }
     }
 }

@@ -271,6 +271,8 @@ const removeProject = async (id, { getLogModel }) => {
         })
     ])
 
+    updateAllowedOriginCache()?.catch(console.error)
+
     const emptyBuckets = Buckets.cursor({
         projects: { $size: 0 }
     });
