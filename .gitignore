@@ -56,3 +56,6 @@ Thumbs.db
 .env.encrypted.*
 .install.lock
 /gateway/
+
+# dev.sh
+/.logs/

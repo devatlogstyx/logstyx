@@ -1,6 +1,7 @@
 #!/bin/bash
 
 set -e
+cd "$(dirname "$0")"
 
 # Colors for output
 RED='\033[0;31m'
@@ -22,42 +23,61 @@ if [ ! -f ".env.encrypted" ]; then
     ./install.sh configure
 fi
 
+# Infrastructure runs here unless .env.encrypted points to an existing server
+env_value() { grep -m1 "^$1=" .env.encrypted | cut -d= -f2- | tr -d '\r' || true; }
+
+is_external() { # is_external MODE_KEY URL_KEY
+    [ "$(env_value "$1")" = container ] && return 1
+    [ -n "$(env_value "ENC_$2")" ] || [ -n "$(env_value "$2")" ]
+}
+
+INFRA=()
+DROP_KEYS="PORT|AUTH_WSHOST|CACHE_WSHOST|UTILITY_WSHOST|CORE_WSHOST"
+LOCAL_ENV="AUTH_WSHOST=ws://localhost:5001/rpc
+UTILITY_WSHOST=ws://localhost:5003/rpc
+CORE_WSHOST=ws://localhost:5004/rpc"
+
+use_infra() { # use_infra MODE_KEY URL_KEY CONTAINER LOCAL_URL
+    if is_external "$1" "$2"; then
+        echo -e "${YELLOW}   ✓ $2 from .env.encrypted (external)${NC}"
+        return 0
+    fi
+    INFRA+=("$3")
+    # the installer's URL has the container name in it, which only works inside Docker
+    DROP_KEYS="$DROP_KEYS|$2|ENC_$2"
+    LOCAL_ENV="$LOCAL_ENV
+$2=$4"
+}
+
 # Step 1: Start external dependencies
 echo -e "${GREEN}[1/6] Starting external dependencies (MongoDB, Redis, RabbitMQ)...${NC}"
-docker compose up -d mongodb redis rabbitmq
-sleep 3  # Wait for services to be ready
-
-# Step 2: Update .env.encrypted with local WS hosts
-echo -e "${GREEN}[2/6] Configuring local WebSocket hosts...${NC}"
-
-# Check if WS hosts are already configured
-if ! grep -q "AUTH_WSHOST" .env.encrypted; then
-    cat >> .env.encrypted << EOF
-
-# Local Development WebSocket Hosts
-AUTH_WSHOST=ws://localhost:5001/rpc
-CACHE_WSHOST=ws://localhost:5002/rpc
-UTILITY_WSHOST=ws://localhost:5003/rpc
-CORE_WSHOST=ws://localhost:5004/rpc
-EOF
-    echo -e "${YELLOW}   ✓ WebSocket hosts added to .env.encrypted${NC}"
-else
-    echo -e "${YELLOW}   ✓ WebSocket hosts already configured${NC}"
+use_infra MONGO_MODE MONGODB_HOST logstyx_mongodb mongodb://localhost:27017
+use_infra REDIS_MODE REDIS_URL logstyx_redis redis://localhost:6379
+use_infra RABBITMQ_MODE AMQP_HOST logstyx_rabbitmq amqp://localhost:5672
+if [ ${#INFRA[@]} -gt 0 ]; then
+    docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --wait "${INFRA[@]}"
 fi
 
-# Step 3: Copy .env to each microservice
-echo -e "${GREEN}[3/6] Distributing .env to microservices...${NC}"
-SERVICES=("auth-service" "cache-service" "core-service" "utility-service" "frontend")
+# Step 2: Write each service's .env: .env.encrypted with local ports and hosts
+echo -e "${GREEN}[2/6] Writing .env for the microservices...${NC}"
+write_env() { # write_env SERVICE PORT
+    local file="microservice/$1/src/.env"
+    {
+        tr -d '\r' < .env.encrypted | grep -Ev "^($DROP_KEYS)="
+        printf '\n# Local development (dev.sh)\nPORT=%s\n%s\n' "$2" "$LOCAL_ENV"
+    } > "$file"
+    echo -e "${YELLOW}   ✓ $file${NC}"
+}
+write_env auth-service 5001
+write_env utility-service 5003
+write_env core-service 5004
 
-for service in "${SERVICES[@]}"; do
-    SERVICE_DIR="microservice/$service/src"
-    if [ -d "$SERVICE_DIR" ]; then
-        cp .env.encrypted "$SERVICE_DIR/.env"
-        echo -e "${YELLOW}   ✓ Copied to $service${NC}"
-    else
-        echo -e "${RED}   ✗ Directory not found: $SERVICE_DIR${NC}"
-    fi
-done
+# Step 3: The frontend only needs its own settings
+echo -e "${GREEN}[3/6] Checking the frontend settings...${NC}"
+if [ ! -f microservice/frontend/.env ]; then
+    cp microservice/frontend/.env.sample microservice/frontend/.env
+    echo -e "${YELLOW}   ✓ Created microservice/frontend/.env${NC}"
+fi
 
 # Step 4: Check if tmux is available
 if command -v tmux &> /dev/null; then
@@ -86,16 +106,13 @@ if [ "$USE_TMUX" = true ]; then
     tmux split-window -v -t logstyx-dev
     tmux select-pane -t 2
     tmux split-window -v -t logstyx-dev
-    tmux select-pane -t 4
-    tmux split-window -v -t logstyx-dev
     
     # Run services in each pane
-    tmux send-keys -t logstyx-dev:0.0 "cd microservice/auth-service && pnpm start:local" C-m
-    tmux send-keys -t logstyx-dev:0.1 "cd microservice/cache-service && pnpm start:local" C-m
-    tmux send-keys -t logstyx-dev:0.2 "cd microservice/core-service && pnpm start:local" C-m
-    tmux send-keys -t logstyx-dev:0.3 "cd microservice/utility-service && pnpm start:local" C-m
-    tmux send-keys -t logstyx-dev:0.4 "sleep 3 && node simple-gateway.js --port=5000" C-m
-    tmux send-keys -t logstyx-dev:0.5 "cd microservice/frontend && pnpm dev" C-m
+    tmux send-keys -t logstyx-dev:0.0 "cd microservice/auth-service/src && pnpm start:local" C-m
+    tmux send-keys -t logstyx-dev:0.1 "cd microservice/core-service/src && pnpm start:local" C-m
+    tmux send-keys -t logstyx-dev:0.2 "cd microservice/utility-service/src && pnpm start:local" C-m
+    tmux send-keys -t logstyx-dev:0.3 "sleep 3 && node simple-gateway.js --port=5000" C-m
+    tmux send-keys -t logstyx-dev:0.4 "cd microservice/frontend && pnpm dev" C-m
     
     echo -e "${GREEN}   ✓ Services started in tmux session 'logstyx-dev'${NC}"
     echo -e "${YELLOW}   → To view: tmux attach -t logstyx-dev${NC}"
@@ -104,35 +121,31 @@ if [ "$USE_TMUX" = true ]; then
 else
     # Run in background with nohup
     mkdir -p .logs
-    
-    echo -e "${YELLOW}   Starting auth-service...${NC}"
-    cd microservice/auth-service && nohup pnpm start:local > ../../.logs/auth.log 2>&1 & 
-    cd ../..
-    
-    echo -e "${YELLOW}   Starting cache-service...${NC}"
-    cd microservice/cache-service && nohup pnpm start:local > ../../.logs/cache.log 2>&1 &
-    cd ../..
-    
-    echo -e "${YELLOW}   Starting core-service...${NC}"
-    cd microservice/core-service && nohup pnpm start:local > ../../.logs/core.log 2>&1 &
-    cd ../..
-    
-    echo -e "${YELLOW}   Starting utility-service...${NC}"
-    cd microservice/utility-service && nohup pnpm start:local > ../../.logs/utility.log 2>&1 &
-    cd ../..
-    
+    if [ -s .logs/pids ]; then
+        echo -e "${RED}   ✗ Services from an earlier run may still be running. Run ./dev-stop.sh first.${NC}"
+        exit 1
+    fi
+    ROOT="$PWD"
+
+    start() { # start NAME DIR COMMAND...
+        local name=$1 dir=$2
+        shift 2
+        echo -e "${YELLOW}   Starting $name...${NC}"
+        # exec keeps the pid, so dev-stop.sh stops the process itself and not a wrapper
+        (cd "$dir" && exec nohup "$@" > "$ROOT/.logs/$name.log" 2>&1) &
+        echo "$!" >> "$ROOT/.logs/pids"
+    }
+
+    start auth microservice/auth-service/src node ./cmd/server.js
+    start core microservice/core-service/src node ./cmd/server.js
+    start utility microservice/utility-service/src node ./cmd/server.js
     sleep 3
-    
-    echo -e "${YELLOW}   Starting gateway...${NC}"
-    nohup node simple-gateway.js --port=5000 > .logs/gateway.log 2>&1 &
-    
-    echo -e "${YELLOW}   Starting frontend...${NC}"
-    cd microservice/frontend && nohup pnpm dev > ../../.logs/frontend.log 2>&1 &
-    cd ../..
-    
+    start gateway . node simple-gateway.js --port=5000
+    start frontend microservice/frontend node node_modules/vite/bin/vite.js --port 3000
+
     echo -e "${GREEN}   ✓ Services started in background${NC}"
     echo -e "${YELLOW}   → Logs available in .logs/ directory${NC}"
-    echo -e "${YELLOW}   → To stop all: pkill -f 'pnpm start:local' && pkill -f 'simple-gateway'${NC}"
+    echo -e "${YELLOW}   → To stop all: ./dev-stop.sh${NC}"
 fi
 
 # Step 6: Summary
@@ -144,7 +157,6 @@ echo -e "${BLUE}╚════════════════════�
 echo ""
 echo -e "${GREEN}Services:${NC}"
 echo -e "  • Auth Service:    http://localhost:5001"
-echo -e "  • Cache Service:   http://localhost:5002"
 echo -e "  • Core Service:    http://localhost:5004"
 echo -e "  • Utility Service: http://localhost:5003"
 echo -e "  • Gateway:         http://localhost:5000"

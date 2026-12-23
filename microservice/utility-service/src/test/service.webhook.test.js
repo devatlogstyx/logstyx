@@ -1,5 +1,5 @@
-// shared/logger, shared/cache and the mq-producer all open websockets to the
-// other services on require, so they are replaced with factory mocks.
+// shared/logger, shared/cache, redis and the mq-producer all open connections
+// on require, so they are replaced with factory mocks.
 jest.mock("../shared/logger", () => ({
     logger: {
         error: jest.fn(),
@@ -16,10 +16,13 @@ jest.mock("../shared/cache", () => ({
 }));
 
 jest.mock("../shared/provider/mq-producer", () => ({
-    submitRemoveCache: jest.fn(),
     submitProcessLogAlert: jest.fn(),
     submitProcessSendWebhook: jest.fn(),
     submitCreateLog: jest.fn(),
+}));
+
+jest.mock("../shared/provider/redis", () => ({
+    removeCache: jest.fn(),
 }));
 
 jest.mock("axios", () => jest.fn());

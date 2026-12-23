@@ -1,4 +1,4 @@
-// Both of these open websockets to the cache/core services on require --
+// Both of these open connections to Redis or the core service on require --
 // shared/logger transitively via the mq-producer. Factory mocks keep them from
 // being evaluated at all (jest's automock would still run the module).
 jest.mock("../shared/cache", () => ({

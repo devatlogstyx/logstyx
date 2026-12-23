@@ -6,7 +6,7 @@ const { mongoose, isValidObjectId } = require("../../shared/mongoose");
 const { striptags } = require("striptags");
 const { Webhooks } = require("../model");
 const { updateWebhookCache, getWebhookFromCache } = require("../../shared/cache");
-const { submitRemoveCache } = require("../../shared/provider/mq-producer");
+const { removeCache } = require("../../shared/provider/redis");
 const { buildWebhookSearchQuery } = require("../factory/webhook");
 const axios = require("axios")
 
@@ -207,7 +207,7 @@ const removeWebhook = async (id) => {
 
         await session.commitTransaction();
 
-        submitRemoveCache({
+        await removeCache({
             key: WEBHOOK_CACHE_KEY,
             id
         })

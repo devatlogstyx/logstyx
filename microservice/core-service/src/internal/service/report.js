@@ -11,7 +11,7 @@ const { sanitizeFieldName } = require("../factory/bucket");
 const { decryptAndDecompress } = require("common/function");
 const { NOT_FOUND_ERR_CODE, NOT_FOUND_ERR_MESSAGE, INVALID_INPUT_ERR_CODE, FORBIDDEN_ERR_CODE, WIDGET_TEMPLATES, PRIVATE_REPORT_VISIBILITY, WIDGET_CACHE_KEY, INVALID_ID_ERR_MESSAGE } = require("common/constant");
 const { isValidObjectId } = require("../../shared/mongoose");
-const { submitRemoveCache } = require("../../shared/provider/mq-producer");
+const { removeCache } = require("../../shared/provider/redis");
 
 const { ObjectId } = mongoose.Types;
 
@@ -172,7 +172,7 @@ const deleteReport = async (id) => {
     await Widgets.deleteMany({ report: new ObjectId(rpt?.id) }, session);
     await Reports.findByIdAndDelete(id, session);
     await session.commitTransaction();
-    submitRemoveCache({
+    await removeCache({
       key: WIDGET_CACHE_KEY,
       id: rpt?.id,
     })
@@ -347,7 +347,7 @@ const deleteWidget = async (widgetId) => {
 
   await Widgets.findByIdAndDelete(widgetId);
 
-  submitRemoveCache({
+  await removeCache({
     key: WIDGET_CACHE_KEY,
     id: widgetId,
   })

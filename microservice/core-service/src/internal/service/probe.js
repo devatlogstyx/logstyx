@@ -6,7 +6,8 @@ const { Validator } = require("node-input-validator");
 const { getProjectFromCache, updateProbeCache, getProbeFromCache } = require("../../shared/cache");
 const { mongoose, isValidObjectId } = require("./../../shared/mongoose");
 const { default: striptags } = require("striptags");
-const { submitRemoveCache, submitExecuteProbeWorker, submitCreateLog, submitCreateAgendaJob } = require("../../shared/provider/mq-producer");
+const { removeCache } = require("../../shared/provider/redis");
+const { submitExecuteProbeWorker, submitCreateLog, submitCreateAgendaJob } = require("../../shared/provider/mq-producer");
 const { Probes, ProjectUsers, Buckets } = require("../model");
 const { buildProbeSearchQuery, buildAuthHeaders } = require("../factory/probe");
 const { ObjectId } = mongoose.Types
@@ -224,7 +225,7 @@ const removeProbe = async (id) => {
 
         await session.commitTransaction();
 
-        submitRemoveCache({
+        await removeCache({
             id,
             key: PROBE_CACHE_KEY
         })

@@ -44,6 +44,9 @@ importers:
       html-to-text:
         specifier: ^9.0.5
         version: 9.0.5
+      ioredis:
+        specifier: ^5.8.2
+        version: 5.8.2
       jsonrpc-ws:
         specifier: gitlab:angga2oioi/jsonrpc-ws
         version: https://gitlab.com/api/v4/projects/angga2oioi%2Fjsonrpc-ws/repository/archive.tar.gz?sha=cb70f6430b69105f78ca89a9eb0d953ea093bcc8
@@ -97,37 +100,6 @@ importers:
         specifier: ^30.0.2
         version: 30.2.0(@types/node@24.9.1)
 
-  microservice/cache-service/src:
-    dependencies:
-      amqplib:
-        specifier: ^0.10.8
-        version: 0.10.9
-      common:
-        specifier: workspace:*
-        version: link:../../common
-      dotenv:
-        specifier: ^16.5.0
-        version: 16.6.1
-      ioredis:
-        specifier: ^5.8.2
-        version: 5.8.2
-      jsonrpc-ws:
-        specifier: gitlab:angga2oioi/jsonrpc-ws
-        version: https://gitlab.com/api/v4/projects/angga2oioi%2Fjsonrpc-ws/repository/archive.tar.gz?sha=cb70f6430b69105f78ca89a9eb0d953ea093bcc8
-      node-cache:
-        specifier: ^5.1.2
-        version: 5.1.2
-    devDependencies:
-      esbuild:
-        specifier: ^0.25.3
-        version: 0.25.11
-      javascript-obfuscator:
-        specifier: ^4.1.1
-        version: 4.1.1
-      jest:
-        specifier: ^30.0.2
-        version: 30.2.0(@types/node@24.9.1)
-
   microservice/common:
     devDependencies:
       jest:
@@ -169,6 +141,9 @@ importers:
       html-to-text:
         specifier: ^9.0.5
         version: 9.0.5
+      ioredis:
+        specifier: ^5.8.2
+        version: 5.8.2
       jsonrpc-ws:
         specifier: gitlab:angga2oioi/jsonrpc-ws
         version: https://gitlab.com/api/v4/projects/angga2oioi%2Fjsonrpc-ws/repository/archive.tar.gz?sha=cb70f6430b69105f78ca89a9eb0d953ea093bcc8
@@ -363,6 +338,9 @@ importers:
       handlebars:
         specifier: ^4.7.8
         version: 4.7.9
+      ioredis:
+        specifier: ^5.8.2
+        version: 5.8.2
       jsonrpc-ws:
         specifier: gitlab:angga2oioi/jsonrpc-ws
         version: https://gitlab.com/api/v4/projects/angga2oioi%2Fjsonrpc-ws/repository/archive.tar.gz?sha=a3b93f87ccfaecbaafc3873eb320427145e08128
